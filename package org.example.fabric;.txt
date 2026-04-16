@@ -1,0 +1,115 @@
+package org.example.fabric;
+
+import org.hyperledger.fabric.gateway.*;
+
+import java.nio.file.Path;
+import java.nio.file.Paths;
+
+/**
+ * Simple Fabric Client
+ */
+public class FabricClient {
+
+    private Gateway gateway;
+    private Network network;
+    private Contract contract;
+
+    // Change these according to your Fabric setup
+    private static final String CHANNEL_NAME = "mychannel";
+    private static final String CHAINCODE_NAME = "mychaincode";
+    private static final String USER_NAME = "appUser";
+
+    // Paths
+    private static final Path CONNECTION_PROFILE =
+            Paths.get("connection.yaml");
+    private static final Path WALLET_PATH =
+            Paths.get("wallet");
+
+    /**
+     * Connect to Fabric Gateway
+     */
+    public void initGateway() throws Exception {
+
+        // 1. Load wallet
+        Wallet wallet = Wallets.newFileSystemWallet(WALLET_PATH);
+
+        // 2. Check user identity
+        if (!wallet.list().contains(USER_NAME)) {
+            throw new Exception("User identity not found in wallet");
+        }
+
+        // 3. Create gateway connection
+        Gateway.Builder builder = Gateway.createBuilder()
+                .identity(wallet, USER_NAME)
+                .networkConfig(CONNECTION_PROFILE)
+                .discovery(true);
+
+        gateway = builder.connect();
+
+        // 4. Get network (channel)
+        network = gateway.getNetwork(CHANNEL_NAME);
+
+        // 5. Get contract (chaincode)
+        contract = network.getContract(CHAINCODE_NAME);
+
+        System.out.println("Connected to Fabric Network");
+    }
+
+    /**
+     * Invoke transaction (write data)
+     */
+    public String submitTransaction(String txName, String... args)
+            throws Exception {
+
+        byte[] result = contract.submitTransaction(txName, args);
+        return new String(result);
+    }
+
+    /**
+     * Query transaction (read data)
+     */
+    public String queryTransaction(String txName, String... args)
+            throws Exception {
+
+        byte[] result = contract.evaluateTransaction(txName, args);
+        return new String(result);
+    }
+
+    /**
+     * Close connection
+     */
+    public void close() {
+        if (gateway != null) {
+            gateway.close();
+            System.out.println("Gateway closed");
+        }
+    }
+
+    /**
+     * Simple test
+     */
+    public static void main(String[] args) {
+
+        FabricClient client = new FabricClient();
+
+        try {
+            client.initGateway();
+
+            // Query example
+            String query = client.queryTransaction("queryAsset", "asset1");
+            System.out.println("Query Result: " + query);
+
+            // Invoke example
+            String invoke = client.submitTransaction(
+                    "createAsset",
+                    "asset5", "red", "10", "Ravi", "500"
+            );
+            System.out.println("Invoke Result: " + invoke);
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        } finally {
+            client.close();
+        }
+    }
+}
